@@ -35,6 +35,9 @@
     <Compile Remove="TgosRelay.Tests\**" />
     <None Remove="TgosRelay.Tests\**" />
     <EmbeddedResource Remove="TgosRelay.Tests\**" />
+    <Compile Remove="ExtDataApi.Tests\**" />
+    <None Remove="ExtDataApi.Tests\**" />
+    <EmbeddedResource Remove="ExtDataApi.Tests\**" />
   </ItemGroup>
   <ItemGroup>
     <None Update="host.json">
@@ -51,5 +54,6 @@
   <ItemGroup>
     <!-- 暖機閘（預熱閘）與簽章快取是 internal，讓測試專案注入假段與時鐘（2026-10-02） -->
     <InternalsVisibleTo Include="TgosRelay.Tests" />
+    <InternalsVisibleTo Include="ExtDataApi.Tests" />
   </ItemGroup>
 </Project>

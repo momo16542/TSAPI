@@ -1,0 +1,48 @@
+{
+  "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFeyjS1+LBq1v8643dM2Aqd1CNDHWsF4IYruEulRxuBaAxBxbWG46LA1e7Ws4KPHXLbGGZ0HopzL2GBRKEHnkzw==",
+  "cases": [
+    {
+      "name": "正常",
+      "token": "eyJ2IjoxLCJ0eXAiOiJtZWV0aW5nIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJncnAiOiJjeSIsImNpZCI6ImN5MDEiLCJ1aWQiOiJFMDAwMSIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwLCJsaW1pdFNlYyI6MzYwMDAsInVzZWRTZWMiOjEyMDAsImlwcyI6WyIyMDMuMC4xMTMuMC8yNCIsIjIwMDE6ZGI4OjovMzIiXX0.447hw_iA5ke2NaVdmg5q8-ThnkG7hZD-44g0SW1u0gNYJZzyZ0QP7husfvCxvShUiTB8KKD6gxkTOqzTjnUXyA",
+      "nowSec": 1767226200,
+      "ok": true,
+      "claims": {
+        "v": 1,
+        "typ": "meeting",
+        "jti": "0123456789abcdef0123456789abcdef",
+        "grp": "cy",
+        "cid": "cy01",
+        "uid": "E0001",
+        "iat": 1767225600,
+        "exp": 1767232800,
+        "limitSec": 36000,
+        "usedSec": 1200,
+        "ips": [
+          "203.0.113.0/24",
+          "2001:db8::/32"
+        ]
+      }
+    },
+    {
+      "name": "過期",
+      "token": "eyJ2IjoxLCJ0eXAiOiJtZWV0aW5nIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJncnAiOiJjeSIsImNpZCI6ImN5MDEiLCJ1aWQiOiJFMDAwMSIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwLCJsaW1pdFNlYyI6MzYwMDAsInVzZWRTZWMiOjEyMDAsImlwcyI6WyIyMDMuMC4xMTMuMC8yNCIsIjIwMDE6ZGI4OjovMzIiXX0.447hw_iA5ke2NaVdmg5q8-ThnkG7hZD-44g0SW1u0gNYJZzyZ0QP7husfvCxvShUiTB8KKD6gxkTOqzTjnUXyA",
+      "nowSec": 1767232920,
+      "ok": false,
+      "error": "token_expired"
+    },
+    {
+      "name": "竄改",
+      "token": "eyJ2IjoxLCJ0eXAiOiJtZWV0aW5nIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJncnAiOiJjeSIsImNpZCI6ImN5MDEiLCJ1aWQiOiJFMDAwMSIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwLCJsaW1pdFNlYyI6MzYwMDAsInVzZWRTZWMiOjAsImlwcyI6WyIyMDMuMC4xMTMuMC8yNCIsIjIwMDE6ZGI4OjovMzIiXX0.447hw_iA5ke2NaVdmg5q8-ThnkG7hZD-44g0SW1u0gNYJZzyZ0QP7husfvCxvShUiTB8KKD6gxkTOqzTjnUXyA",
+      "nowSec": 1767226200,
+      "ok": false,
+      "error": "token_invalid"
+    },
+    {
+      "name": "簽章竄改",
+      "token": "eyJ2IjoxLCJ0eXAiOiJtZWV0aW5nIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJncnAiOiJjeSIsImNpZCI6ImN5MDEiLCJ1aWQiOiJFMDAwMSIsImlhdCI6MTc2NzIyNTYwMCwiZXhwIjoxNzY3MjMyODAwLCJsaW1pdFNlYyI6MzYwMDAsInVzZWRTZWMiOjEyMDAsImlwcyI6WyIyMDMuMC4xMTMuMC8yNCIsIjIwMDE6ZGI4OjovMzIiXX0.Y47hw_iA5ke2NaVdmg5q8-ThnkG7hZD-44g0SW1u0gNYJZzyZ0QP7husfvCxvShUiTB8KKD6gxkTOqzTjnUXyA",
+      "nowSec": 1767226200,
+      "ok": false,
+      "error": "token_invalid"
+    }
+  ]
+}
