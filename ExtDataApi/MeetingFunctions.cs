@@ -29,6 +29,12 @@ public class MeetingFunctions
     internal const string WorkerClient = "meetingworker";
     private const string UsageDataset = "meeting_usage";
 
+    /// <summary>
+    /// 單筆用量回報的秒數上限（ADR 0222 附錄 A2）。Worker 每次回報的是一段處理的片長，
+    /// 超過就是 bug 或偽造；不擋的話一筆就能灌爆群組額度與計數器。usp_meeting_usage_record 也擋同一個值。
+    /// </summary>
+    internal const int 單筆秒數上限 = 600;
+
     private readonly ILogger _logger;
 
     public MeetingFunctions(ILoggerFactory loggerFactory)
@@ -82,6 +88,14 @@ public class MeetingFunctions
         {
             _logger.LogError("app setting {設定} 未設定，無法簽發會議權杖", MeetingTokenSigner.私鑰環境變數);
             await UsageLog.WriteAsync(_logger, caller.ClientId, Dataset, 參數, null, sw.ElapsedMilliseconds, 500, "缺 " + MeetingTokenSigner.私鑰環境變數);
+            return await ApiPipeline.Json(req, HttpStatusCode.InternalServerError, new { error = "server_misconfigured" });
+        }
+
+        // 在寫簽發紀錄之前擋：設錯曲線的金鑰簽得出來但 Worker 一律驗不過，只會留下一堆用不了的 jti、看不出原因。
+        if (!MeetingTokenSigner.私鑰可用(私鑰))
+        {
+            _logger.LogError("app setting {設定} 不是 P-256 的 PKCS#8 私鑰，無法簽發會議權杖", MeetingTokenSigner.私鑰環境變數);
+            await UsageLog.WriteAsync(_logger, caller.ClientId, Dataset, 參數, null, sw.ElapsedMilliseconds, 500, MeetingTokenSigner.私鑰環境變數 + " 不是 P-256");
             return await ApiPipeline.Json(req, HttpStatusCode.InternalServerError, new { error = "server_misconfigured" });
         }
 
@@ -188,6 +202,10 @@ public class MeetingFunctions
                 "DUPLICATE" => (HttpStatusCode.OK, new { ok = true, duplicate = true }),
                 "UNKNOWN_JTI" => (HttpStatusCode.NotFound, new { error = "unknown_jti" }),
                 "MISMATCH" => (HttpStatusCode.Conflict, new { error = "mismatch" }),
+                // 4xx 讓 Worker 不再重送：晚到 7 天以上的補送，重送幾次結果都一樣。
+                "TOO_LATE" => (HttpStatusCode.BadRequest, new { error = "too_late" }),
+                // 計數器逼近 int 上限是中央資料異常、不是請求格式錯，用 409 與 400 區分，要人工處理。
+                "COUNTER_FULL" => (HttpStatusCode.Conflict, new { error = "counter_full" }),
                 _ => throw new InvalidOperationException("usp_meeting_usage_record 回傳未知結果 " + 結果),
             };
             await UsageLog.WriteAsync(_logger, caller.ClientId, UsageDataset, 參數, id is null ? 0 : 1, sw.ElapsedMilliseconds, (int)code, 結果);
@@ -256,7 +274,7 @@ public class MeetingFunctions
             || !DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var atDto))
             return null;
 
-        if (!取非負整數(r, "sec", required: true, out var sec)
+        if (!取非負整數(r, "sec", required: true, out var sec) || sec > 單筆秒數上限
             || !取非負整數(r, "inputTokens", required: false, out var inTok)
             || !取非負整數(r, "outputTokens", required: false, out var outTok))
             return null;

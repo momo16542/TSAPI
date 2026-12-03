@@ -21,13 +21,21 @@ public sealed record MeetingTokenClaims(
 /// JSON 序列化細節（空白、跳脫、數字格式）不可能保證一致，簽原字串就不必約定這些。
 /// 簽章格式必須是 IeeeP1363FixedFieldConcatenation：WebCrypto 只吃這種，.NET 預設的 DER 會一律驗不過。
 /// 私鑰與授權簽章金鑰分開：任一把外洩或輪換，不牽動另一套。
+///
+/// 沒有撤銷機制：權杖一旦簽出，撤銷金鑰、停用公司、拿掉白名單 IP、調低額度都要等它過期，
+/// 撤銷最長延遲＝<see cref="有效期"/>（2 小時）。要縮短延遲就縮短有效期，不要在 Worker 加查中央的撤銷清單
+/// （每個請求都回呼中央，YYAPI 一停會議就全停）。
 /// </summary>
 public static class MeetingTokenSigner
 {
     /// <summary>私鑰所在的 app setting；值＝base64(PKCS#8)。</summary>
     public const string 私鑰環境變數 = "MEETING_TOKEN_SIGNING_KEY";
 
+    /// <summary>有效期，也是撤銷的最長延遲（見類別說明）。</summary>
     public static readonly TimeSpan 有效期 = TimeSpan.FromHours(2);
+
+    /// <summary>NIST P-256（secp256r1）的 OID：Worker 只認這條曲線（A1）。</summary>
+    private const string P256Oid = "1.2.840.10045.3.1.7";
 
     /// <summary>Worker 端驗 exp 時容許的時鐘誤差（只用在 <see cref="驗證"/>，對答案用）。</summary>
     public const long 時鐘誤差秒 = 60;
@@ -64,11 +72,47 @@ public static class MeetingTokenSigner
         return buf.WrittenSpan.ToArray();
     }
 
+    /// <summary>
+    /// 私鑰是不是 base64(PKCS#8) 的 P-256 私鑰。其他曲線（例 P-384）也簽得出來，
+    /// 但簽章不是 64 bytes、Worker 一律驗不過，所以在簽發前就要擋成 server_misconfigured。
+    /// </summary>
+    public static bool 私鑰可用(string 私鑰Base64)
+    {
+        try
+        {
+            using var k = 匯入P256私鑰(私鑰Base64);
+            return true;
+        }
+        catch (Exception e) when (e is FormatException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static ECDsa 匯入P256私鑰(string 私鑰Base64)
+    {
+        var ecdsa = ECDsa.Create();
+        try
+        {
+            ecdsa.ImportPkcs8PrivateKey(Convert.FromBase64String(私鑰Base64), out _);
+            var curve = ecdsa.ExportParameters(false).Curve;
+            // Windows CNG 匯出的具名曲線有時只帶 FriendlyName、沒有 OID 值，兩種寫法都認。
+            var 是P256 = ecdsa.KeySize == 256 && curve.IsNamed
+                && (curve.Oid.Value == P256Oid || curve.Oid.FriendlyName is "nistP256" or "ECDSA_P256" or "secp256r1");
+            if (!是P256) throw new CryptographicException(私鑰環境變數 + " 不是 P-256 私鑰");
+            return ecdsa;
+        }
+        catch
+        {
+            ecdsa.Dispose();
+            throw;
+        }
+    }
+
     public static string 簽發(MeetingTokenClaims c, string 私鑰Base64)
     {
         var p = Base64Url編碼(組Payload(c));
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportPkcs8PrivateKey(Convert.FromBase64String(私鑰Base64), out _);
+        using var ecdsa = 匯入P256私鑰(私鑰Base64);
         var sig = ecdsa.SignData(Encoding.ASCII.GetBytes(p), HashAlgorithmName.SHA256,
             DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         return p + "." + Base64Url編碼(sig);

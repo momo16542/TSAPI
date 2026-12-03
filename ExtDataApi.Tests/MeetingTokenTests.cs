@@ -22,6 +22,27 @@ public class MeetingTokenTests
         Ips: new[] { "203.0.113.0/24", "2001:db8::/32" });
 
     [TestMethod]
+    public void 私鑰檢查_只收P256()
+    {
+        var (priv, _) = 新金鑰對();
+        Assert.IsTrue(MeetingTokenSigner.私鑰可用(priv));
+
+        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var priv384 = Convert.ToBase64String(p384.ExportPkcs8PrivateKey());
+        Assert.IsFalse(MeetingTokenSigner.私鑰可用(priv384));
+        Assert.ThrowsException<CryptographicException>(() => MeetingTokenSigner.簽發(範例(), priv384));
+
+        using var p521 = ECDsa.Create(ECCurve.NamedCurves.nistP521);
+        Assert.IsFalse(MeetingTokenSigner.私鑰可用(Convert.ToBase64String(p521.ExportPkcs8PrivateKey())));
+
+        using var rsa = RSA.Create(2048);
+        Assert.IsFalse(MeetingTokenSigner.私鑰可用(Convert.ToBase64String(rsa.ExportPkcs8PrivateKey())));
+
+        Assert.IsFalse(MeetingTokenSigner.私鑰可用("不是base64!!"));
+        Assert.IsFalse(MeetingTokenSigner.私鑰可用(Convert.ToBase64String(new byte[] { 1, 2, 3 })));
+    }
+
+    [TestMethod]
     public void 簽章往返_驗得過且內容一致()
     {
         var (priv, pub) = 新金鑰對();

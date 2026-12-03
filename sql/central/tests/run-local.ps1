@@ -47,8 +47,19 @@ Invoke-SqlFile (Join-Path $here '01-snapshot-old-quota.sql') $Db | Out-Null
 $new = Get-ChildItem $central -Filter '2*.sql' | Where-Object { $_.Name -notlike '*example*' } | Sort-Object Name
 foreach ($round in 1, 2) {
     foreach ($f in $new) { Invoke-SqlFile $f.FullName $Db | Out-Null }
-    "第 $round 輪新腳本完成" | Tee-Object -FilePath $log -Append
+    # Tee-Object 在 Windows PowerShell 寫 UTF-16，和 Invoke-SqlFile 的 UTF-8 混在同一檔會讀不出來，一律走 Out-File utf8。
+    $msg = "第 $round 輪新腳本完成"; $msg | Out-File -FilePath $log -Append -Encoding utf8; $msg
+    if ($round -eq 1) {
+        # 第二輪前新增一家公司：重跑 001 不得替它指派群組（02-assert 前置項驗證仍是 NULL）
+        & sqlcmd -S $Server -E -d $Db -b -I -f 65001 -Q "INSERT extdata.api_client (代號, 名稱) VALUES ('qtestnew9', N'重跑測試新公司');" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw '新增 qtestnew9 失敗' }
+    }
 }
+
+# 群組回填結果（供人工核對）
+$grp = & sqlcmd -S $Server -E -d $Db -f 65001 -W -s '|' -Q "SET NOCOUNT ON; SELECT 代號, ISNULL(客戶群組, '(NULL)') AS 客戶群組 FROM extdata.api_client ORDER BY 客戶群組, 代號;"
+$grp | Out-File -FilePath $log -Append -Encoding utf8
+$grp
 
 # 範例腳本：帶佔位參數時必須中止且不動資料；換成測試值後跑兩次
 $ex = Get-ChildItem $central -Filter '*example*.sql' | Select-Object -First 1

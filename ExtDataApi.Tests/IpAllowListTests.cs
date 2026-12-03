@@ -139,6 +139,15 @@ public class MeetingBodyTests
     }
 
     [TestMethod]
+    public void 用量_單筆sec上限600()
+    {
+        Assert.AreEqual(600, MeetingFunctions.解析用量(J(正常用量.Replace("\"sec\":61", "\"sec\":600")))!.Sec);
+        Assert.IsNull(MeetingFunctions.解析用量(J(正常用量.Replace("\"sec\":61", "\"sec\":601"))));
+        Assert.IsNull(MeetingFunctions.解析用量(J(正常用量.Replace("\"sec\":61", "\"sec\":2000000000"))));
+        Assert.IsNull(MeetingFunctions.解析用量(J(正常用量.Replace("\"sec\":61", "\"sec\":2147483648"))));
+    }
+
+    [TestMethod]
     public void 用量_選填欄位可省略()
     {
         var b = MeetingFunctions.解析用量(J("""{"jti":"0123456789abcdef0123456789abcdef","grp":"cy","cid":"cy01","sec":0,"at":"2026-12-04T03:15:22.123Z"}"""))!;
