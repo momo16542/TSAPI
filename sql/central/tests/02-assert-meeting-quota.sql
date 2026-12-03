@@ -433,6 +433,21 @@ INSERT @r SELECT N'E2 收到時間晚於到期 7 天以上 → TOO_LATE；at 晚
           AND NOT EXISTS (SELECT 1 FROM extdata.meeting_usage WHERE jti = @jti4) THEN 1 ELSE 0 END,
     CONCAT(@e4, '/', @e5, '/', @e6);
 
+-- E2b 先去重再判太晚：E2 已記過的那筆（jti5＋at＋sec），在權杖到期後 7 天以上（12/15 05:00）重送 → DUPLICATE、同一個 id、不重複計；
+--     同一時間送沒記過的新用量仍是 TOO_LATE
+DECLARE @e2b_次數 bigint = (SELECT ISNULL(SUM(次數), 0) FROM extdata.api_usage_counter WHERE client_id = @n1 AND dataset = 'meeting');
+DECLARE @e2b_id1 bigint = (SELECT meeting_usage_id FROM extdata.meeting_usage WHERE jti = @jti5 AND at_raw = '2026-12-08T03:00:00.000Z' AND sec = 60);
+DECLARE @e10 varchar(12), @e11 varchar(12), @e2b_id2 bigint;
+EXEC extdata.usp_meeting_usage_record @jti = @jti5, @at_raw = '2026-12-08T03:00:00.000Z', @at_utc = '2026-12-08T03:00:00', @sec = 60,
+     @grp = 'nogi', @cid = 'nogi01', @現在_utc = '2026-12-15T05:00:00', @out_結果 = @e10 OUTPUT, @out_meeting_usage_id = @e2b_id2 OUTPUT;
+EXEC extdata.usp_meeting_usage_record @jti = @jti5, @at_raw = '2026-12-08T03:30:00.000Z', @at_utc = '2026-12-08T03:30:00', @sec = 60,
+     @grp = 'nogi', @cid = 'nogi01', @現在_utc = '2026-12-15T05:00:00', @out_結果 = @e11 OUTPUT;
+INSERT @r SELECT N'E2b 已記過的用量到期 7 天後重送 → DUPLICATE（同 id、不重複計）；沒記過的同時間送 → TOO_LATE',
+    CASE WHEN @e10 = 'DUPLICATE' AND @e2b_id2 = @e2b_id1 AND @e11 = 'TOO_LATE'
+          AND (SELECT COUNT(*) FROM extdata.meeting_usage WHERE jti = @jti5) = 1
+          AND (SELECT ISNULL(SUM(次數), 0) FROM extdata.api_usage_counter WHERE client_id = @n1 AND dataset = 'meeting') = @e2b_次數 THEN 1 ELSE 0 END,
+    CONCAT(@e10, '/', @e11, ' id ', @e2b_id1, '=', @e2b_id2);
+
 -- 計數器逼近 int 上限：再加會溢位 → COUNTER_FULL、明細與計數器都不動；剛好到上限 → OK
 DECLARE @jti6 char(32) = REPLACE(CONVERT(char(36), NEWID()), '-', ''), @e7 varchar(12), @e8 varchar(12), @e9 int = 0;
 EXEC extdata.usp_meeting_token_record @jti = @jti6, @client_id = @n3, @客戶群組 = 'nogi', @uid = N'E006',

@@ -206,7 +206,7 @@ GO
 
 /*───────────────────────── 7. usp_meeting_usage_record ─────────────────────────*/
 -- @out_結果：OK／DUPLICATE（同 jti+at+sec 已記過，不重複計）／UNKNOWN_JTI（不是本端簽發的權杖）／
---            MISMATCH（grp 或 cid 與簽發時不符）／TOO_LATE（at 或收到時間晚於權杖到期 7 天以上）／
+--            MISMATCH（grp 或 cid 與簽發時不符）／TOO_LATE（at 或收到時間晚於權杖到期 7 天以上；已記過的先回 DUPLICATE）／
 --            COUNTER_FULL（再加會超過計數器 int 上限，整筆不寫）。
 -- sec 超過 600 或為負 → THROW 50201（YYAPI 解析 body 時已先擋成 400，這裡是第二道）。
 -- 歸屬一律以簽發紀錄為準，不採信回報內容的 grp／cid——回報只用來交叉核對。
@@ -256,6 +256,16 @@ BEGIN
     END
 
     DECLARE @收到 datetime2 = ISNULL(@現在_utc, SYSUTCDATETIME());
+
+    -- 先去重再判太晚：已記過的用量過了 7 天重送，要回 DUPLICATE（Worker 結案），不能回 TOO_LATE（會被當死信）。
+    -- 這裡是不鎖的快速判斷；交易內還有一次帶鎖的同款檢查，擋同時送進來的兩筆。
+    DECLARE @先既有 bigint = (SELECT meeting_usage_id FROM extdata.meeting_usage
+                              WHERE jti = @jti AND at_raw = @at_raw AND sec = @sec);
+    IF @先既有 IS NOT NULL
+    BEGIN
+        SELECT @out_結果 = 'DUPLICATE', @out_meeting_usage_id = @先既有;
+        RETURN;
+    END
 
     -- 權杖到期後 Worker 仍可能補送（佇列重試），留 7 天；更晚的多半是亂填或重播，計費資料不收。
     IF @收到 > DATEADD(day, 7, @到期) OR @at_utc > DATEADD(day, 7, @到期)
