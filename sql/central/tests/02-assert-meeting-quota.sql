@@ -293,8 +293,13 @@ INSERT @r SELECT N'C3 nogi01 情境：公司規則 1000、已用 30、白名單�
 
 DELETE @ctx;
 INSERT @ctx EXEC extdata.usp_meeting_token_context @client_id = @cy, @現在_utc = @t;
+-- 不比整串相等：run-local 也會跑 005（cy 正式開通腳本帶朝陽真實 IP），cy 會多一筆；要驗的是 cy 自己的有、nogi 的沒漏進來
 INSERT @r SELECT N'C4 cy 情境：白名單只有 cy 自己的',
-    CASE WHEN (SELECT ips FROM @ctx) = '192.0.2.1/32' AND (SELECT 客戶群組 FROM @ctx) = 'cy' THEN 1 ELSE 0 END,
+    CASE WHEN ',' + (SELECT ips FROM @ctx) + ',' LIKE '%,192.0.2.1/32,%'
+          AND ',' + (SELECT ips FROM @ctx) + ',' NOT LIKE '%,203.0.113.0/24,%'
+          AND ',' + (SELECT ips FROM @ctx) + ',' NOT LIKE '%,2001:db8::/32,%'
+          AND ',' + (SELECT ips FROM @ctx) + ',' NOT LIKE '%,198.51.100.7/32,%'
+          AND (SELECT 客戶群組 FROM @ctx) = 'cy' THEN 1 ELSE 0 END,
     (SELECT CONCAT(客戶群組, ' ', limitSec, ' ', usedSec, ' ', ips) FROM @ctx);
 
 DECLARE @jti char(32) = REPLACE(CONVERT(char(36), NEWID()), '-', '');
