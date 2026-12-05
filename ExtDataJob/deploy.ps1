@@ -56,16 +56,26 @@ if (-not $SkipPush) {
     # ── Docker Hub 憑證：SDK 容器發佈讀 ~/.docker/config.json ──────────────
     $cfgDir = Join-Path $env:USERPROFILE '.docker'
     $cfgFile = Join-Path $cfgDir 'config.json'
+    # 憑證放 Windows 認證管理員（credsStore=wincred），config.json 不留明文：
+    # config.json 的 auth 欄只是 base64，檔案外洩就等於推送權限外洩。
     if ($env:DOCKERHUB_TOKEN) {
+        $helper = (Get-Command docker-credential-wincred -ErrorAction SilentlyContinue).Source
+        if (-not $helper) { throw "找不到 docker-credential-wincred（Docker Desktop 附帶），無法安全保存 Docker Hub 憑證。" }
+        @{ ServerURL = 'https://index.docker.io/v1/'; Username = $DockerHubUser; Secret = $env:DOCKERHUB_TOKEN } |
+            ConvertTo-Json -Compress | & $helper store
+        if ($LASTEXITCODE -ne 0) { throw "Docker Hub 憑證存入認證管理員失敗" }
         if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Path $cfgDir | Out-Null }
-        $auth = [Convert]::ToBase64String(
-            [Text.Encoding]::UTF8.GetBytes("${DockerHubUser}:$($env:DOCKERHUB_TOKEN)"))
-        @{ auths = @{ 'https://index.docker.io/v1/' = @{ auth = $auth } } } |
-            ConvertTo-Json -Depth 5 | Set-Content $cfgFile -Encoding utf8
-        Write-Host "已寫入 Docker Hub 憑證（$cfgFile）" -ForegroundColor DarkGray
+        $cfg = if (Test-Path $cfgFile) { Get-Content $cfgFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+        $cfg | Add-Member -NotePropertyName credsStore -NotePropertyValue 'wincred' -Force
+        $cfg | Add-Member -NotePropertyName auths -NotePropertyValue ([pscustomobject]@{ 'https://index.docker.io/v1/' = [pscustomobject]@{} }) -Force
+        [IO.File]::WriteAllText($cfgFile, ($cfg | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        Write-Host "已將 Docker Hub 憑證存入 Windows 認證管理員" -ForegroundColor DarkGray
     }
     elseif (-not (Test-Path $cfgFile)) {
         throw "找不到 $cfgFile，且環境變數 DOCKERHUB_TOKEN 未設定——無法推送映像。"
+    }
+    if ((Test-Path $cfgFile) -and ((Get-Content $cfgFile -Raw) -match '"auth"\s*:')) {
+        throw "$cfgFile 含明文 auth；請改用 DOCKERHUB_TOKEN 重跑，讓本腳本把憑證存進認證管理員。"
     }
 
     Write-Host "造映像並推送 $image ..." -ForegroundColor Cyan
