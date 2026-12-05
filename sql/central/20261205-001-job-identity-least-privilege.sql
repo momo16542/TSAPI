@@ -27,6 +27,7 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 /*───────────────────────── 1. 前置檢查 ─────────────────────────*/
+-- 檢查失敗用 RAISERROR＋SET NOEXEC ON：THROW 只結束當下批次，sqlcmd 沒加 -b 時後面的 GRANT／REVOKE 仍會執行。
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'extdata-job-identity')
 BEGIN
     PRINT N'  [跳過] 找不到資料庫使用者 extdata-job-identity，本腳本不做任何事';
@@ -42,7 +43,8 @@ SELECT @缺 = @缺 + v.n + N' '
 IF @缺 <> N''
 BEGIN
     DECLARE @訊息 nvarchar(2048) = N'缺少抓取作業要用的物件，停止：' + @缺;
-    THROW 50001, @訊息, 1;
+    RAISERROR(@訊息, 16, 1);
+    SET NOEXEC ON;
 END
 
 IF EXISTS (SELECT 1
@@ -53,7 +55,10 @@ IF EXISTS (SELECT 1
               AND (m.definition LIKE N'%sp[_]executesql%'
                    OR m.definition LIKE N'%EXEC%(%'
                    OR m.execute_as_principal_id IS NOT NULL))
-    THROW 50002, N'合併程序含動態 SQL 或 EXECUTE AS，擁有權鏈不保證成立，停止（要先人工確認）', 1;
+BEGIN
+    RAISERROR(N'合併程序含動態 SQL 或 EXECUTE AS，擁有權鏈不保證成立，停止（要先人工確認）', 16, 1);
+    SET NOEXEC ON;
+END
 
 IF EXISTS (SELECT 1
              FROM sys.objects o
@@ -61,7 +66,10 @@ IF EXISTS (SELECT 1
                                   OBJECT_ID(N'extdata.usp_metal_item_merge'), OBJECT_ID(N'extdata.ttvma_sales'),
                                   OBJECT_ID(N'extdata.metal_price'), OBJECT_ID(N'extdata.metal_item'))
               AND o.principal_id IS NOT NULL)
-    THROW 50003, N'合併程序或正式表有個別擁有者（不是 schema 擁有者），擁有權鏈不保證成立，停止', 1;
+BEGIN
+    RAISERROR(N'合併程序或正式表有個別擁有者（不是 schema 擁有者），擁有權鏈不保證成立，停止', 16, 1);
+    SET NOEXEC ON;
+END
 
 PRINT N'  [檢查] 六個物件都在、合併程序無動態 SQL、擁有者一致';
 GO

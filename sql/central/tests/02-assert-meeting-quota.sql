@@ -609,12 +609,25 @@ DECLARE @p1 int = HAS_PERMS_BY_NAME('extdata.meeting_usage', 'OBJECT', 'INSERT')
                 + HAS_PERMS_BY_NAME('extdata.usp_meeting_usage_record', 'OBJECT', 'EXECUTE')
                 + HAS_PERMS_BY_NAME('extdata.usp_meeting_token_record', 'OBJECT', 'EXECUTE')
                 + HAS_PERMS_BY_NAME('extdata.usp_meeting_token_context', 'OBJECT', 'EXECUTE');
+-- 20261205-001 起 schema 層授權已收回：授權、配額、會議資料一律沒有權限
 DECLARE @p2 int = HAS_PERMS_BY_NAME('extdata.api_quota', 'OBJECT', 'INSERT')
-                + HAS_PERMS_BY_NAME('extdata.meeting_usage', 'OBJECT', 'SELECT');
+                + HAS_PERMS_BY_NAME('extdata.meeting_usage', 'OBJECT', 'SELECT')
+                + HAS_PERMS_BY_NAME('extdata.api_key', 'OBJECT', 'SELECT')
+                + HAS_PERMS_BY_NAME('extdata.api_client', 'OBJECT', 'UPDATE');
+-- 抓取作業真正要用的權限仍在（暫存表寫入／讀中繼資料／TRUNCATE、合併程序）
+DECLARE @p3 int = HAS_PERMS_BY_NAME('extdata.ttvma_sales_stage', 'OBJECT', 'INSERT')
+                + HAS_PERMS_BY_NAME('extdata.metal_price_stage', 'OBJECT', 'SELECT')
+                + HAS_PERMS_BY_NAME('extdata.metal_item_stage', 'OBJECT', 'ALTER')
+                + HAS_PERMS_BY_NAME('extdata.usp_ttvma_merge', 'OBJECT', 'EXECUTE');
 REVERT;
-INSERT @r SELECT N'G1 extdata-job-identity：三張會議表寫入、三支會議程序 EXECUTE 全被拒；schema 層其他權限照舊',
-    CASE WHEN @p1 = 0 AND @p2 = 2 THEN 1 ELSE 0 END,
-    CONCAT('被拒項目應為 0：', @p1, '；照舊項目應為 2：', @p2);
+INSERT @r SELECT N'G1 extdata-job-identity：會議表寫入與會議程序全被拒；授權／配額／會議資料無權限；抓取作業權限仍在',
+    CASE WHEN @p1 = 0 AND @p2 = 0 AND @p3 = 4 THEN 1 ELSE 0 END,
+    CONCAT('會議項應為 0：', @p1, '；授權配額項應為 0：', @p2, '；作業項應為 4：', @p3);
+
+INSERT @r SELECT N'G2 DDL 守門觸發程序存在且啟用（擋 extdata-job-identity 建觸發程序／改表）',
+    CASE WHEN EXISTS (SELECT 1 FROM sys.triggers WHERE name = N'trg_extdata_job_identity_ddl_guard' AND parent_class = 0 AND is_disabled = 0)
+         THEN 1 ELSE 0 END,
+    (SELECT CONCAT('事件數 ', COUNT(*)) FROM sys.trigger_events e JOIN sys.triggers t ON t.object_id = e.object_id WHERE t.name = N'trg_extdata_job_identity_ddl_guard');
 
 ROLLBACK TRAN;
 

@@ -29,6 +29,9 @@ if ($LASTEXITCODE -ne 0) { throw '建測試庫失敗' }
 
 $existing = @(
     'extdata-central-schema-20260831.sql'
+    # 抓取作業的暫存表與合併程序：20261205-001 前置檢查要求它們存在（正式庫本來就有）
+    'extdata-central-stage-merge-20260831.sql'
+    'extdata-central-metalprice-item-20260901.sql'
     '__seed__'
     'license-central-schema-20260905.sql'
     'license-central-rolling-20260905.sql'

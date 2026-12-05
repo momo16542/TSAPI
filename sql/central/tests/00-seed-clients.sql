@@ -4,8 +4,13 @@
   只准跑在測試庫（庫名必須含 meetingtest），其他庫直接中止。
 ============================================================================*/
 SET NOCOUNT ON;
+-- 用 RAISERROR＋SET NOEXEC ON 而不是 THROW：THROW 只結束當下批次，後面的批次（含 schema 層 GRANT）仍會在別的庫執行。
 IF DB_NAME() NOT LIKE '%meetingtest%'
-    THROW 50999, N'00-seed-clients.sql 只准跑在 *meetingtest* 測試庫。', 1;
+BEGIN
+    RAISERROR(N'00-seed-clients.sql 只准跑在 *meetingtest* 測試庫。', 16, 1);
+    SET NOEXEC ON;
+END
+GO
 
 INSERT extdata.api_client (代號, 名稱)
 SELECT v.代號, v.名稱
@@ -28,4 +33,7 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'extdata-job-identity')
     CREATE USER [extdata-job-identity] WITHOUT LOGIN;
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON SCHEMA::extdata TO [extdata-job-identity];
+GO
+
+SET NOEXEC OFF;
 GO
