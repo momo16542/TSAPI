@@ -73,6 +73,23 @@ if (-not $SkipPush) {
     if ($LASTEXITCODE -ne 0) { throw "映像建置／推送失敗" }
 }
 
+# ── 以摘要碼（sha256）指定映像，不用標籤 ─────────────────────────────────
+# 標籤可以被重新推送成別的內容；job 若照標籤拉，Docker Hub 帳號或推送憑證一旦外洩，
+# 對方推一個同名映像，下次排程就會以 extdata-job-identity 的身分執行。摘要碼綁定內容，換不掉。
+function Get-ImageDigest([string]$repo, [string]$tag) {
+    $tok = (Invoke-RestMethod "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull").token
+    $accept = 'application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, ' +
+              'application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
+    $resp = Invoke-WebRequest -UseBasicParsing -Method Head "https://registry-1.docker.io/v2/$repo/manifests/$tag" `
+                -Headers @{ Authorization = "Bearer $tok"; Accept = $accept }
+    $d = [string]$resp.Headers['Docker-Content-Digest']
+    if ($d -notmatch '^sha256:[0-9a-f]{64}$') { throw "取不到 ${repo}:$tag 的摘要碼（回應：$d）" }
+    $d
+}
+$digest = Get-ImageDigest "$DockerHubUser/extdatajob" $sha
+$image = "docker.io/$DockerHubUser/extdatajob@$digest"
+Write-Host "以摘要碼部署：$image（標籤 $sha）" -ForegroundColor Cyan
+
 # ── Container Apps Job：不存在就建立，存在就更新 ──────────────────────────
 # PowerShell 5.1 的兩個地雷，都會讓 az 根本沒被呼叫或誤判失敗：
 #   1. 原生命令的 stderr 會包成 ErrorRecord，配上 ErrorActionPreference='Stop'
