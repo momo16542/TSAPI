@@ -614,15 +614,25 @@ DECLARE @p2 int = HAS_PERMS_BY_NAME('extdata.api_quota', 'OBJECT', 'INSERT')
                 + HAS_PERMS_BY_NAME('extdata.meeting_usage', 'OBJECT', 'SELECT')
                 + HAS_PERMS_BY_NAME('extdata.api_key', 'OBJECT', 'SELECT')
                 + HAS_PERMS_BY_NAME('extdata.api_client', 'OBJECT', 'UPDATE');
--- 抓取作業真正要用的權限仍在（暫存表寫入／讀中繼資料／TRUNCATE、合併程序）
+-- 抓取作業真正要用的權限仍在（暫存表寫入／讀中繼資料／清除、合併程序）
 DECLARE @p3 int = HAS_PERMS_BY_NAME('extdata.ttvma_sales_stage', 'OBJECT', 'INSERT')
                 + HAS_PERMS_BY_NAME('extdata.metal_price_stage', 'OBJECT', 'SELECT')
-                + HAS_PERMS_BY_NAME('extdata.metal_item_stage', 'OBJECT', 'ALTER')
+                + HAS_PERMS_BY_NAME('extdata.metal_item_stage', 'OBJECT', 'DELETE')
                 + HAS_PERMS_BY_NAME('extdata.usp_ttvma_merge', 'OBJECT', 'EXECUTE');
+-- 暫存表 ALTER 已收回（有 ALTER 就能在表上建觸發程序、經擁有權鏈改授權與計費資料）
+DECLARE @p4 int = HAS_PERMS_BY_NAME('extdata.ttvma_sales_stage', 'OBJECT', 'ALTER')
+                + HAS_PERMS_BY_NAME('extdata.metal_price_stage', 'OBJECT', 'ALTER')
+                + HAS_PERMS_BY_NAME('extdata.metal_item_stage', 'OBJECT', 'ALTER');
 REVERT;
-INSERT @r SELECT N'G1 extdata-job-identity：會議表寫入與會議程序全被拒；授權／配額／會議資料無權限；抓取作業權限仍在',
-    CASE WHEN @p1 = 0 AND @p2 = 0 AND @p3 = 4 THEN 1 ELSE 0 END,
-    CONCAT('會議項應為 0：', @p1, '；授權配額項應為 0：', @p2, '；作業項應為 4：', @p3);
+INSERT @r SELECT N'G1 extdata-job-identity：會議表寫入與會議程序全被拒；授權／配額／會議資料無權限；抓取作業權限仍在；暫存表無 ALTER',
+    CASE WHEN @p1 = 0 AND @p2 = 0 AND @p3 = 4 AND @p4 = 0 THEN 1 ELSE 0 END,
+    CONCAT('會議項應為 0：', @p1, '；授權配額項應為 0：', @p2, '；作業項應為 4：', @p3, '；ALTER 應為 0：', @p4);
+
+INSERT @r SELECT N'G3 三支抓取合併程序清暫存表用 DELETE，不含 TRUNCATE',
+    CASE WHEN (SELECT COUNT(*) FROM (VALUES (N'usp_ttvma_merge'), (N'usp_metal_price_merge'), (N'usp_metal_item_merge')) v(程序)
+               WHERE CHARINDEX(N'TRUNCATE', OBJECT_DEFINITION(OBJECT_ID(N'extdata.' + v.程序))) = 0
+                 AND CHARINDEX(N'DELETE FROM extdata.', OBJECT_DEFINITION(OBJECT_ID(N'extdata.' + v.程序))) > 0) = 3
+         THEN 1 ELSE 0 END, N'';
 
 INSERT @r SELECT N'G2 DDL 守門觸發程序存在且啟用（擋 extdata-job-identity 建觸發程序／改表）',
     CASE WHEN EXISTS (SELECT 1 FROM sys.triggers WHERE name = N'trg_extdata_job_identity_ddl_guard' AND parent_class = 0 AND is_disabled = 0)
