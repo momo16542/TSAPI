@@ -77,6 +77,8 @@ Remove-Item $tmp
 
 $out = Invoke-SqlFile (Join-Path $here '02-assert-meeting-quota.sql') $Db
 $out | Where-Object { $_ -match 'PASS|FAIL|斷言' } | ForEach-Object { $_.ToString().TrimEnd() }
+$out = Invoke-SqlFile (Join-Path $here '03-assert-client-error.sql') $Db
+$out | Where-Object { $_ -match 'PASS|FAIL|斷言' } | ForEach-Object { $_.ToString().TrimEnd() }
 
 if (-not $KeepDb) {
     & sqlcmd -S $Server -E -Q "ALTER DATABASE [$Db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$Db];" | Out-Null
