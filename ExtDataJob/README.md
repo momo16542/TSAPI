@@ -25,9 +25,23 @@
 | `EXTDATA_SOURCES` | 全部 | 逗號分隔，例 `TTVMA_QTA1,METALPRICE` |
 | `DRY_RUN` | 否 | 只抓取解析不寫 DB |
 | `FORCE_REFETCH` | 否 | 本期已抓過也重抓 |
+| `JOBWATCH_URL` | 無 | 外部資料抓取的 JobWatch 回報網址（等同密碼，存成 secret） |
+| `JOBWATCH_URL_CLIENT_ERROR` | 無 | 客戶端錯誤彙整的回報網址，另一支工作（secret `jobwatch-url-client-error`）。**沒設就不通知** |
 | `KEY_VAULT_URL` | 無 | 沒設就不送 Telegram 通知，只寫 log |
 
 **連線字串裡沒有帳密**：容器內用受控識別，開發機退回 `az login` 的身分。
+
+## 客戶端錯誤每日彙整
+
+抓取之前先做：讀上次彙整之後收到的客戶端錯誤（`extdata.client_error`）→ 有**新錯誤**就讓
+JobWatch「客戶端錯誤彙整」亮紅並推播，沒有就回報成功 → 清掉超過 180 天的列。
+它自己的成敗不影響抓取。物件與授權：`sql/central/20261223-002-client-error-daily.sql`。
+
+用錯誤代碼查完整內容：
+
+```sql
+SELECT * FROM extdata.client_error WHERE CONVERT(char(36), 回報編號) LIKE 'A32A5D15%';
+```
 
 ## 為什麼預設只解析近三個月
 

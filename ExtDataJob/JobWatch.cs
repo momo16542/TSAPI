@@ -25,16 +25,17 @@ internal sealed class JobWatch
         _logger = logger;
     }
 
-    public Task StartAsync() => PingAsync("start");
+    // 回傳有沒有送到：抓取作業不看，彙整要確定送到才推進時間點
+    public Task<bool> StartAsync() => PingAsync("start");
 
-    public Task SuccessAsync(string? message = null) => PingAsync("success", message);
+    public Task<bool> SuccessAsync(string? message = null) => PingAsync("success", message);
 
-    public Task FailAsync(string? message, int? exitCode = null) =>
+    public Task<bool> FailAsync(string? message, int? exitCode = null) =>
         PingAsync("fail", message, exitCode is int code ? $"&exit_code={code}" : "");
 
-    private async Task PingAsync(string kind, string? text = null, string query = "")
+    private async Task<bool> PingAsync(string kind, string? text = null, string query = "")
     {
-        if (_url is null) return;
+        if (_url is null) return false;
         // 伺服器只存 8,000 字，錯誤通常在結尾，所以留後段
         if (text is { Length: > 8000 }) text = text[^8000..];
 
@@ -47,10 +48,12 @@ internal sealed class JobWatch
             {
                 _logger.LogWarning("JobWatch 回報 {Kind} 失敗 ({Status})", kind, (int)response.StatusCode);
             }
+            return response.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "JobWatch 回報 {Kind} 失敗（不影響 job 結果）", kind);
+            return false;
         }
     }
 }

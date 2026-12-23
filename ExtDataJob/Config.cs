@@ -54,6 +54,10 @@ internal static class Config
     /// <summary>JobWatch 回報網址（https://jobs.stonedemo.com/ping/…）。未設定或 DRY_RUN 時不回報。</summary>
     public static string? JobWatchUrl => DryRun ? null : Environment.GetEnvironmentVariable("JOBWATCH_URL");
 
+    /// <summary>客戶端錯誤彙整用另一支 JobWatch 工作：它亮紅代表「有新錯誤」，不能和外部資料抓取失敗混在一起。</summary>
+    public static string? JobWatchUrlClientError =>
+        DryRun ? null : Environment.GetEnvironmentVariable("JOBWATCH_URL_CLIENT_ERROR");
+
     public static string TelegramChatId =>
         Environment.GetEnvironmentVariable("TELEGRAM_CHAT_ID") ?? "-1003784964525";
 

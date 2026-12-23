@@ -80,6 +80,15 @@ $out | Where-Object { $_ -match 'PASS|FAIL|斷言' } | ForEach-Object { $_.ToStr
 $out = Invoke-SqlFile (Join-Path $here '03-assert-client-error.sql') $Db
 $out | Where-Object { $_ -match 'PASS|FAIL|斷言' } | ForEach-Object { $_.ToString().TrimEnd() }
 
+# 彙整與清除的程序會回多個結果集，SQL 斷言接不住，用排程作業的真程式驗（測試自己包交易、跑完回滾）
+$env:CLIENT_ERROR_TEST_DB = "Server=$Server;Database=$Db;Integrated Security=true;TrustServerCertificate=true"
+$out = & dotnet test (Join-Path $central '..\..\ExtDataApi.Tests\ExtDataApi.Tests.csproj') --filter 'FullyQualifiedName~ClientErrorDigest' -nologo 2>&1
+$code = $LASTEXITCODE
+Remove-Item Env:CLIENT_ERROR_TEST_DB
+$out | Out-File -FilePath $log -Append -Encoding utf8
+$out | Select-Object -Last 3
+if ($code -ne 0) { throw "彙整測試失敗，詳見 $log" }
+
 if (-not $KeepDb) {
     & sqlcmd -S $Server -E -Q "ALTER DATABASE [$Db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$Db];" | Out-Null
 }

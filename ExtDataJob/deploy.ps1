@@ -153,6 +153,10 @@ else {
         '--set-env-vars') + $envVars + @('-o', 'none'))
 }
 
+# 沒設就不會通知、也不會推進彙整時間點，而且從沒回報過的工作 JobWatch 不算逾期，等於完全安靜
+$envNames = Invoke-Az @('containerapp', 'job', 'show', '-g', $ResourceGroup, '-n', $JobName, '--query', 'properties.template.containers[0].env[].name', '-o', 'tsv')
+if ($envNames -notcontains 'JOBWATCH_URL_CLIENT_ERROR') { Write-Warning '還沒設定 JOBWATCH_URL_CLIENT_ERROR：客戶端錯誤彙整不會通知（見 README）' }
+
 Write-Host "`n目前設定：" -ForegroundColor Green
 Invoke-Az @(
     'containerapp', 'job', 'show', '-g', $ResourceGroup, '-n', $JobName,

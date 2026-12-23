@@ -3,6 +3,7 @@ using ExtDataJob;
 using LogicBll.ExternalData;
 using LogicBll.ExternalData.Sources;
 using LogicBll.ExternalData.Ttvma;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using TsErp.ExternalData.Central;
@@ -23,6 +24,20 @@ var summary = new List<string>();
 // 2026-11-04 起：之前是一個來源抓不到就整支 throw，行情網站 503 連帶兩份公會資料也沒寫——
 // 反過來公會掛掉也會拖累行情，而行情是每日報價、沒有歷史可補，少一天就永遠少一天。
 var failures = new List<string>();
+
+// 先做客戶端錯誤彙整：放前面才不會被外部網站拖累；它自己的成敗走另一支 JobWatch 工作，不影響抓取
+if (!Config.DryRun)
+{
+    await ClientErrorDigest.執行Async(
+        () =>
+        {
+            var conn = new SqlConnection(Config.SqlConnectionString) { AccessToken = AzureToken.ForSqlDatabase() };
+            conn.Open();
+            return conn;
+        },
+        () => new JobWatch(Config.JobWatchUrlClientError, logger), logger);
+}
+
 await jobWatch.StartAsync();
 
 try

@@ -57,7 +57,26 @@ INSERT @r EXEC extdata.usp_client_error_record @a, @j, 3;
 IF EXISTS (SELECT 1 FROM @r WHERE 新增 = 1 AND 重複 = 0 AND 超過上限 = 1) PRINT N'PASS 超過每日上限的不寫、不報錯';
 ELSE BEGIN PRINT N'FAIL 每日上限'; SET @失敗 += 1; END
 
-ROLLBACK TRAN;
+-- 排程身分只能執行三支程序，碰不到表；而且真的執行得動（擁有權鏈成立）
+EXECUTE AS USER = 'extdata-job-identity';
+DECLARE @表權限 int = HAS_PERMS_BY_NAME('extdata.client_error', 'OBJECT', 'SELECT') + HAS_PERMS_BY_NAME('extdata.client_error', 'OBJECT', 'DELETE')
+                    + HAS_PERMS_BY_NAME('extdata.client_error_digest', 'OBJECT', 'SELECT') + HAS_PERMS_BY_NAME('extdata.client_error_digest', 'OBJECT', 'UPDATE')
+                    + HAS_PERMS_BY_NAME('extdata.usp_client_error_record', 'OBJECT', 'EXECUTE'),
+        @執行 int = 0, @現在 datetime2(0) = DATEADD(MINUTE, -5, SYSUTCDATETIME());
+BEGIN TRY
+    EXEC extdata.usp_client_error_digest;
+    EXEC extdata.usp_client_error_digest_done @現在;
+    EXEC extdata.usp_client_error_purge;
+    SET @執行 = 1;
+END TRY
+BEGIN CATCH
+    PRINT ERROR_MESSAGE();
+END CATCH
+REVERT;
+IF @表權限 = 0 AND @執行 = 1 PRINT N'PASS 排程身分只有三支程序的執行權，且執行得動';
+ELSE BEGIN PRINT N'FAIL 排程身分權限'; SET @失敗 += 1; END
+
+IF @@TRANCOUNT > 0 ROLLBACK TRAN;
 
 IF @失敗 > 0 RAISERROR(N'客戶端錯誤回報斷言失敗', 16, 1);
 ELSE PRINT N'斷言全部通過（客戶端錯誤回報）';

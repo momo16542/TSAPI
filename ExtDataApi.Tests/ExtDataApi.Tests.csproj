@@ -19,6 +19,11 @@
     <ProjectReference Include="..\TSAPI.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- ExtDataJob 引用 ERPV2 的專案，這裡只連結不相依 ERPV2 的檔案來測 -->
+    <Compile Include="..\ExtDataJob\ClientErrorDigest.cs" Link="ExtDataJob\ClientErrorDigest.cs" />
+    <Compile Include="..\ExtDataJob\JobWatch.cs" Link="ExtDataJob\JobWatch.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
